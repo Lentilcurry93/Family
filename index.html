@@ -118,6 +118,11 @@ main{padding-bottom:96px!important}
 #meals button.dayrow.today{border:2px solid var(--acc)}
 #meals button.vote{flex:none;font-size:.8rem;min-height:36px}
 .idea{border:1px solid var(--line);border-radius:20px;padding:16px;margin:8px 0}.idea a{color:var(--acc)}
+li label{flex:none;padding-right:8px}
+li button.name{flex:1;text-align:left;border:0;background:none;color:inherit;overflow-wrap:anywhere}
+li.done button.name{text-decoration:line-through;color:var(--mute)}
+.edit{display:grid;grid-template-columns:2fr 1fr;gap:8px;width:100%;padding:10px 0}.edit select{grid-column:1/-1}.edit input{width:100%;min-width:0}
+#toggleDone{display:block;width:100%;margin-top:16px}
 </style>
 <link rel="apple-touch-icon" href="icon.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -202,10 +207,22 @@ const $=id=>document.getElementById(id),norm=s=>s.trim().toLowerCase(),uid=()=>D
 let cfg={stores:["Aldi","Rewe","DM"],cats:DEF},store="Aldi",items={},learned={},db=null,ready=false,manual=false,dict=null,listening=false,way="Aldi",lang="de",state="local",sample=null;
 try{lang=localStorage.getItem("lang")==="en"?"en":"de"}catch(e){}
 const t=k=>T[lang][k],cname=c=>c[lang]||c.name,has=id=>cfg.cats.some(c=>c.id===id);
+const EXTRA={
+"Obst":"zwetschge,aprikose,grapefruit,granatapfel,wassermelone,heidelbeeren,blaubeeren,feige,datteln",
+"Gemüse":"rucola,feldsalat,eisbergsalat,porree,fenchel,rosenkohl,rotkohl,wirsing,kohlrabi,süßkartoffel,süßkartoffeln,rote bete,erbsen,zuckerschoten,chili,dill,minze,rosmarin,thymian,koriander,frühlingszwiebeln,suppengrün",
+"Brot & Backwaren":"semmeln,fladenbrot,tortillas,flammkuchenteig,blätterteig,pizzateig",
+"Kühlregal":"buttermilch,hafermilch,crème fraîche,creme fraiche,parmesan,emmentaler,mascarpone,ricotta,halloumi,räuchertofu,gnocchi,tortellini,maultaschen,schlagsahne",
+"Fleisch & Fisch":"aufschnitt,speck,bacon,garnelen,forelle,hering,rind,schwein,braten,filet,hähnchenbrust",
+"Tiefkühl":"tk,tiefkühl,tiefgekühlt,fischstäbchen",
+"Konserven & Gläser":"kokosmilch,apfelmus,tomatensauce,tomatensoße,currypaste,erdnussbutter,gurkenglas,gewürzgurken,sauerkraut,kapern",
+"Vorrat & Gewürze":"pulver,paprikapulver,knoblauchpulver,penne,orecchiette,fusilli,lasagneplatten,risottoreis,quinoa,bulgur,grieß,vanillezucker,zimt,curry,kurkuma,oregano,muskat,stärke,semmelbrösel,olivenöl,balsamico,gemüsebrühe,trockenhefe",
+"Getränke":"apfelsaft,orangensaft,sprudel,mineralwasser,schorle,eistee",
+"Drogerie & Pflege":"mundwasser,haargel,bodylotion,nagellack,abschminktücher,rasierschaum",
+"Haushalt":"spülmaschinentabs,tabs,glasreiniger,frischhaltefolie,gefrierbeutel,glühbirne,kerzen,teelichter,schwämme"};
 function guess(n){
   n=norm(n);if(has(learned[n]))return learned[n];
   let best="Sonstiges",score=0;
-  for(const c of cfg.cats)for(const k of c.kw.split(",").map(norm)){
+  for(const c of cfg.cats)for(const k of (c.kw+","+(EXTRA[c.id]||"")).split(",").map(norm)){
     if(!k)continue;
     let s=0;
     if(n===k||n.split(" ").includes(k))s=300+k.length;
@@ -243,6 +260,7 @@ function addItem(name,qty,cat){
   const id=uid();items[id]={name,qty,cat,store,done:false,t:Date.now()};save(id,items[id]);
 }
 function fill(){const v=$("cat").value;$("cat").replaceChildren(...cfg.cats.map(c=>new Option(cname(c),c.id)));$("cat").value=has(v)?v:"Sonstiges"}
+let edit=null,showDone=false;
 function render(){
   if(!cfg.stores.includes(store))store=cfg.stores[0];
   document.documentElement.lang=lang;
@@ -255,7 +273,7 @@ function render(){
   const mine=Object.entries(items).filter(([,i])=>i.store===store).sort((a,b)=>!!a[1].done-!!b[1].done||a[1].t-b[1].t);
   const out=[];
   for(const c of sorted(store)){
-    const group=mine.filter(([,i])=>(has(i.cat)?i.cat:"Sonstiges")===c.id);
+    const group=mine.filter(([,i])=>(has(i.cat)?i.cat:"Sonstiges")===c.id&&(showDone||!i.done));
     if(!group.length)continue;
     const ul=el("ul");
     for(const[id,i]of group){
@@ -263,11 +281,33 @@ function render(){
       box.type="checkbox";box.checked=!!i.done;box.onchange=()=>save(id,{...i,done:box.checked});
       if(i.done)li.className="done";
       x.setAttribute("aria-label",t("del"));x.onclick=()=>save(id,null);
-      l.append(box,el("span",i.qty?`${i.qty} · ${i.name}`:i.name));li.append(l,x);ul.append(li);
+      if(edit&&edit.id===id){
+        const f=el("div"),name=el("input"),qty=el("input"),cat=el("select"),ok=el("button",lang==="de"?"Speichern":"Save"),no=el("button",lang==="de"?"Abbrechen":"Cancel");
+        f.className="edit";name.value=edit.name;qty.value=edit.qty;qty.placeholder=t("qty");cfg.cats.forEach(k=>cat.add(new Option(cname(k),k.id)));cat.value=edit.cat;
+        name.oninput=()=>edit.name=name.value;qty.oninput=()=>edit.qty=qty.value;cat.onchange=()=>edit.cat=cat.value;
+        ok.onclick=()=>{
+          const v=edit;edit=null;if(!v.name.trim()){render();return}
+          if(v.cat!==c.id){const key=norm(v.name);learned[key]=v.cat;db.doc("learned/"+encodeURIComponent(key).replace(/\./g,"%2E")).set({key,cat:v.cat}).catch(failed)}
+          items[id]={...i,name:v.name.trim(),qty:v.qty.trim(),cat:v.cat};save(id,items[id]);render();
+        };
+        no.onclick=()=>{edit=null;render()};
+        f.append(name,qty,cat,ok,no);li.append(f);
+      }else{
+        const label=el("button",i.qty?`${i.qty} · ${i.name}`:i.name);label.className="name";
+        label.onclick=()=>{edit={id,name:i.name,qty:i.qty||"",cat:c.id};render()};
+        l.append(box);li.append(l,label,x);
+      }
+      ul.append(li);
     }
     out.push(el("h2",cname(c)),ul);
   }
-  $("list").replaceChildren(...(out.length?out:[el("p",t("empty"))]));
+  const done=mine.filter(([,i])=>i.done).length;
+  if(!out.length)out.push(el("p",done?(lang==="de"?"Alles erledigt.":"All done."):t("empty")));
+  if(done){
+    const b=el("button",showDone?(lang==="de"?"Erledigte ausblenden":"Hide checked"):(lang==="de"?`Erledigte einblenden (${done})`:`Show checked (${done})`));
+    b.id="toggleDone";b.setAttribute("aria-pressed",showDone);b.onclick=()=>{showDone=!showDone;render()};out.push(b);
+  }
+  $("list").replaceChildren(...out);
 }
 function cache(){try{localStorage.setItem("liste",JSON.stringify({items,learned,cfg}))}catch(e){}}
 const failed=()=>{state="fail";render()};
