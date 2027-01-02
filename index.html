@@ -159,6 +159,29 @@ main{padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px
  #home[hidden],#meals[hidden]{display:none}
 }
 @media (max-height:500px){main{padding-top:8px}h1,.cfg #title{font-size:1.5rem}.today-card{padding:14px}.today-card h2{font-size:1.3rem}#bar button{min-height:44px}}
+/* ruhige Startseite */
+#home .hello{margin:0 4px 12px;font-size:.95rem}
+#home button{border:0}
+#home .hero{display:grid;grid-template-columns:1fr auto;gap:10px;width:100%;text-align:left;background:linear-gradient(140deg,var(--acc),color-mix(in srgb,var(--acc) 65%,#000));color:var(--on);border-radius:28px;padding:26px}
+.hero small{grid-column:1/-1;opacity:.85}.hero strong{font-size:1.9rem;line-height:1.15;font-weight:600;letter-spacing:-.02em}.hero span{align-self:end;font-size:1.4rem}
+.strip{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin:14px 0}
+#home .strip button{display:flex;flex-direction:column;align-items:center;gap:2px;padding:10px 0;background:transparent;border-radius:16px;min-width:0}
+.strip small{color:var(--mute);font-size:.75rem}.strip i{width:6px;height:6px;border-radius:50%;background:transparent}.strip .set i{background:var(--acc)}
+#home .strip .today{background:var(--tint,#e6f3eb)}
+.quick{display:flex;gap:8px;margin-bottom:12px}.quick input{flex:1;min-width:0;border-radius:99px;padding:0 18px}
+#home .quick button{background:var(--acc);color:var(--on);border-radius:50%;width:48px;flex:none}
+#home .tiles{grid-template-columns:1fr 1fr;gap:12px}#home .tiles button{align-items:flex-start;padding:20px;border-radius:24px;background:var(--tint,#e6f3eb)}
+#home .tiles b{font-size:2.2rem;font-weight:600}#home .tiles span{font-size:.95rem}
+@media (max-height:500px){#home .hero{padding:16px}.hero strong{font-size:1.4rem}.strip{margin:8px 0}}
+.widgets{grid-column:1/-1;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:12px}
+.widget{min-width:0;border:1px solid var(--line);border-radius:24px;padding:14px 16px;box-shadow:0 6px 20px #0000000d}.widget.wide{grid-column:1/-1}
+.widget>small{color:var(--mute);font-size:.75rem}
+.track{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none}.track::-webkit-scrollbar{display:none}
+.track>div{flex:0 0 100%;scroll-snap-align:start;display:flex;flex-direction:column;justify-content:center;gap:2px;min-height:88px}
+.track strong{font-size:1.7rem;font-weight:600}.track small{color:var(--mute);font-size:.75rem}.track a{color:var(--fg);text-decoration:none;font-weight:500}
+.up{color:#1f844a}.down{color:#c0392b}.dots{display:flex;justify-content:center;gap:5px;margin-top:6px}.dots i{width:5px;height:5px;border-radius:50%;background:var(--line)}.dots .on{background:var(--acc)}
+@media (min-width:1000px){.widgets{grid-template-columns:repeat(4,minmax(0,1fr))}.widget.wide{grid-column:auto}}
+main{margin:0 auto!important;align-self:stretch}
 </style>
 <link rel="apple-touch-icon" href="icon.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -188,6 +211,7 @@ async function connect(){
   const box=document.getElementById("login"),msg=document.getElementById("msg");
   if(!window.supabase){box.hidden=false;msg.textContent="Keine Verbindung. Bitte neu laden.";return new Promise(()=>{})}
   const sb=window.supabase.createClient("https://cporxsstesyvawhiihxb.supabase.co","sb_publishable_O7Is5VlPDoLNn_h2nolTIw_9WYEEutw");
+  window.sb=sb;
   await new Promise(done=>{
     const check=async()=>{
       const{data,error}=await sb.rpc("is_member");
@@ -674,31 +698,71 @@ function showStock(){
 }
 let quick=null;
 function quickAdd(){
-  if(quick&&quick.dataset.lang===lang)return quick;
-  const i=el("input"),st=el("select"),b=el("button","＋");quick=el("div");quick.className="stockform quick";quick.dataset.lang=lang;
-  i.placeholder=lang==="de"?"Schnell auf die Liste":"Quick add to list";cfg.stores.forEach(x=>st.add(new Option(x,x)));b.className="main";
-  b.onclick=()=>{const v=i.value.trim();if(!v||!db)return;store=st.value;addItem(v,"",guess(v));i.value="";render()};
-  i.onkeydown=e=>{if(e.key==="Enter")b.onclick()};quick.append(i,st,b);return quick;
+  const sig=lang+store;
+  if(!quick||quick.dataset.sig!==sig){
+    const i=el("input"),b=el("button","＋"),old=quick?quick.firstChild.value:"";quick=el("div");quick.className="quick";quick.dataset.sig=sig;
+    i.value=old;i.placeholder=(lang==="de"?"Auf die Liste für ":"Add to list for ")+store;b.setAttribute("aria-label",t("add"));
+    b.onclick=()=>{const v=i.value.trim();if(!v||!db)return;i.value="";addItem(v,"",guess(v));render()};
+    i.onkeydown=e=>{if(e.key==="Enter")b.onclick()};quick.append(i,b);
+  }
+  return quick;
 }
 function showHome(){
-  const L=(d,e)=>lang==="de"?d:e,today=iso(day(0)),mon=-(day(0).getDay()+6)%7;
-  const head=el("section");head.className="today-card";
-  head.append(el("small",fmt(day(0),{weekday:"long",day:"numeric",month:"long"})),el("h2",(meals[today]||{}).dish||L("Noch kein Essen geplant","No meal planned")),el("small",L("Heute auf dem Tisch","On the table today")));
-  const days=[0,1,2,3,4,5,6].map(n=>{
-    const d=day(mon+n),k=iso(d),m=meals[k]||{},b=el("button");b.className="dayrow"+(k===today?" today":"");
-    b.append(el("b",fmt(d,{weekday:"short",day:"numeric"})),el("span",m.dish||L("offen","open")));
-    b.onclick=()=>{week=0;openDays.add(k);view("food")};return b;
-  });
-  const tiles=(list)=>{const w=el("div");w.className="tiles";list.forEach(([title,num,go])=>{const b=el("button");b.append(el("b",String(num)),el("span",title));b.onclick=go;w.append(b)});return w};
-  $("home").replaceChildren(head,quickAdd(),el("h2",L("Diese Woche","This week")),...days,
-    el("h2",L("Einkaufen","Shopping")),tiles(cfg.stores.map(x=>[x,Object.values(items).filter(i=>i.store===x&&!i.done).length,()=>{store=x;view("shop");render()}])),
-    el("h2",L("Vorräte zu Hause","At home")),tiles(PLACES.map(p=>[pname(p),Object.values(stock).filter(x=>x.place===p[0]).length,()=>{place=p[0];stockUI=null;view("stock")}])));
-  split("home",10);
+  const L=(d,e)=>lang==="de"?d:e,today=iso(day(0)),mon=-(day(0).getDay()+6)%7,h=new Date().getHours();
+  const hello=el("p",(h<11?L("Guten Morgen","Good morning"):h<18?L("Hallo","Hello"):L("Guten Abend","Good evening"))+" · "+fmt(day(0),{weekday:"long",day:"numeric",month:"long"}));hello.className="hello";
+  const hero=el("button");hero.className="hero";hero.append(el("small",L("Heute gibt es","Today’s dinner")),el("strong",(meals[today]||{}).dish||L("Was essen wir?","What shall we eat?")),el("span","→"));
+  hero.onclick=()=>{week=0;openDays.add(today);view("food")};
+  const strip=el("div");strip.className="strip";
+  for(let n=0;n<7;n++){
+    const d=day(mon+n),k=iso(d),dish=(meals[k]||{}).dish,b=el("button");
+    b.className=(k===today?"today ":"")+(dish?"set":"");b.setAttribute("aria-label",fmt(d,{weekday:"long"})+": "+(dish||L("offen","open")));
+    b.append(el("small",fmt(d,{weekday:"short"}).replace(".","")),el("b",String(d.getDate())),el("i"));
+    b.onclick=()=>{week=0;openDays.add(k);view("food")};strip.append(b);
+  }
+  const tiles=el("div");tiles.className="tiles";
+  const tile=(num,title,go)=>{const b=el("button");b.append(el("b",String(num)),el("span",title));b.onclick=go;tiles.append(b)};
+  tile(Object.values(items).filter(i=>!i.done).length,L("Einkaufen","To buy"),()=>view("shop"));
+  tile(Object.keys(stock).length,L("Vorräte","In stock"),()=>{place="";view("stock")});
+  const left=el("div"),right=el("div");left.className=right.className="col";left.append(hello,hero,strip);right.append(quickAdd(),tiles);
+  $("home").replaceChildren(left,right,widgets());loadInfo();
 }
+// Info-Widgets
+let info={},infoAt=0,infoBox=null;const pos={};
+async function loadInfo(){
+  if(!window.sb||Date.now()-infoAt<9e5)return;infoAt=Date.now();
+  const w=fetch("https://api.open-meteo.com/v1/forecast?latitude=50.827&longitude=6.975&current=temperature_2m,weather_code&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=Europe%2FBerlin&forecast_days=3").then(x=>x.ok?x.json():null).catch(()=>null);
+  const f=window.sb.functions.invoke("info").then(x=>x.data).catch(()=>null);
+  const[weather,feeds]=await Promise.all([w,f]);
+  info={weather,...(feeds||{})};if(!weather||!feeds)infoAt=Date.now()-84e4;
+  infoBox=null;if(tab==="home")showHome();
+}
+const sky=c=>{const[d,e]=c===0?["☀️ Sonnig","☀️ Sunny"]:c<4?["⛅ Wolkig","⛅ Cloudy"]:c<50?["🌫️ Nebel","🌫️ Fog"]:c<70?["🌧️ Regen","🌧️ Rain"]:c<80?["❄️ Schnee","❄️ Snow"]:c<85?["🌦️ Schauer","🌦️ Showers"]:c<90?["❄️ Schneeschauer","❄️ Snow showers"]:["⛈️ Gewitter","⛈️ Storm"];return lang==="de"?d:e};
+function widget(key,title,slides,wide){
+  const w=el("section"),track=el("div"),dots=el("div");w.className="widget"+(wide?" wide":"");track.className="track";dots.className="dots";
+  if(!slides.length)slides=[[el("span",lang==="de"?"Gerade nicht verfügbar":"Not available right now")]];
+  slides.forEach(kids=>{const d=el("div");d.append(...kids);track.append(d);dots.append(el("i"))});
+  const mark=()=>{const n=Math.round(track.scrollLeft/(track.clientWidth||1));pos[key]=n;[...dots.children].forEach((x,i)=>x.className=i===n?"on":"")};
+  track.onscroll=mark;w.append(el("small",title),track,dots);
+  requestAnimationFrame(()=>{track.scrollLeft=(pos[key]||0)*track.clientWidth;mark()});return w;
+}
+function widgets(){
+  if(infoBox&&infoBox.dataset.lang===lang)return infoBox;
+  const L=(d,e)=>lang==="de"?d:e,w=info.weather,num=v=>v.toLocaleString(lang==="de"?"de-DE":"en-GB",{maximumFractionDigits:v<10?4:0});
+  const weather=w&&w.daily?w.daily.time.map((day_,i)=>[el("strong",Math.round(i?w.daily.temperature_2m_max[i]:w.current.temperature_2m)+"°"),el("span",sky(i?w.daily.weather_code[i]:w.current.weather_code)),el("small",(i?fmt(new Date(day_+"T12:00"),{weekday:"long"}):L("Jetzt","Now"))+` · ${Math.round(w.daily.temperature_2m_min[i])}–${Math.round(w.daily.temperature_2m_max[i])}° · ${w.daily.precipitation_probability_max[i]} % ${L("Regen","rain")}`)]):[];
+  const stocks=(info.stocks||[]).map(q=>{const c=el("span",(q.change>=0?"▲ ":"▼ ")+Math.abs(q.change).toFixed(2)+" %");c.className=q.change>=0?"up":"down";return[el("small",q.name),el("strong",num(q.price)),c]});
+  const heads=list=>(list||[]).filter(n=>/^https:\/\//.test(n.link)).map(n=>{const a=el("a",n.title);a.href=n.link;a.target="_blank";a.rel="noopener";return[a]});
+  infoBox=el("div");infoBox.className="widgets";infoBox.dataset.lang=lang;
+  infoBox.append(widget("w",L("Wetter · Wesseling","Weather · Wesseling"),weather),widget("b",L("Börse","Markets"),stocks),widget("s","Bundesliga · Sportschau",heads(info.sport),true),widget("n","News · tagesschau",heads(info.news),true));
+  return infoBox;
+}
+setInterval(()=>{
+  if(tab!=="home"||document.hidden||matchMedia("(prefers-reduced-motion: reduce)").matches)return;
+  document.querySelectorAll(".track").forEach(t=>{const end=t.scrollLeft+t.clientWidth>=t.scrollWidth-4;t.scrollTo({left:end?0:t.scrollLeft+t.clientWidth,behavior:"smooth"})});
+},7000);
 function split(id,at){const k=[...$(id).children],a=el("div"),b=el("div");a.className=b.className="col";a.append(...k.slice(0,at));b.append(...k.slice(at));$(id).replaceChildren(a,b)}
 function refresh(){if(tab==="home")showHome();else if(tab==="stock")showStock()}
 function view(name){
-  tab=name;document.body.classList.toggle("food",name!=="shop");
+  tab=name;document.body.classList.toggle("food",name!=="shop");$("status").hidden=name==="home";
   for(const[v,box,btn]of[["home","home","tabHome"],["shop",null,"tabShop"],["food","meals","tabFood"],["stock","stock",null]]){if(box)$(box).hidden=v!==name;if(btn)$(btn).setAttribute("aria-pressed",v===name||(v==="shop"&&name==="stock"))}
   $("seg").hidden=name!=="shop"&&name!=="stock";$("segList").setAttribute("aria-pressed",name==="shop");$("segStock").setAttribute("aria-pressed",name==="stock");
   if(name==="food")showMeals(true);refresh();document.querySelector("main").scrollTop=0;
