@@ -138,6 +138,8 @@ main{flex:1;min-height:0;width:100%;overflow-y:auto;-webkit-overflow-scrolling:t
 #stock>input{width:100%;margin-top:10px}#stock li span{flex:1}#stock li .sq{width:5.5rem;min-height:38px;padding:4px 8px;border:1px solid var(--line)}#stock li button{padding:8px}
 #stock [aria-pressed=true],.stockform .main{background:var(--acc);color:var(--on)}
 .dayrow b{width:4.4rem;flex:none;white-space:nowrap}
+#seg{display:flex;gap:4px;background:var(--line);padding:4px;border-radius:99px;margin:8px 0}#seg button{flex:1;border:0;background:transparent;border-radius:99px;min-height:40px}#seg [aria-pressed=true]{background:var(--card);color:var(--acc);font-weight:600}
+#seg[hidden]{display:none}.cfg #seg{display:none!important}.quick{margin-top:12px}.quick select{flex:none;width:6rem!important}
 </style>
 <link rel="apple-touch-icon" href="icon.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -149,7 +151,7 @@ main{flex:1;min-height:0;width:100%;overflow-y:auto;-webkit-overflow-scrolling:t
 <main>
 <header><h1 id="title"></h1><span><button id="photo" aria-label="Foto / Photo" hidden><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg></button> <button id="gear" aria-label="Einstellungen / Settings"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg></button></span></header>
 <p id="status">Verbinde …</p>
-<nav id="tabs"></nav>
+<div id="seg" hidden><button id="segList">Liste</button><button id="segStock">Vorräte</button></div><nav id="tabs"></nav>
 <form id="form"><input type="text" id="name" placeholder="z. B. Äpfel" maxlength="60" autocomplete="off" aria-label="Artikel"><input type="text" id="qty" inputmode="decimal" maxlength="12" autocomplete="off"><select id="unit" aria-label="Einheit / Unit"><option value="">–</option><option>Stk</option><option>g</option><option>kg</option><option>ml</option><option>l</option><option>Pck</option></select><button disabled id="add">＋</button></form>
 <select id="cat" aria-label="Kategorie"></select>
 <div><input type="file" id="file" accept="image/*" capture="environment" hidden></div>
@@ -160,7 +162,7 @@ main{flex:1;min-height:0;width:100%;overflow-y:auto;-webkit-overflow-scrolling:t
 <button id="clear">Erledigte entfernen</button>
 <div id="home" hidden></div><div id="meals" hidden></div><div id="stock" hidden></div>
 </main>
-<footer id="bar"><button id="tabHome">Start</button><button id="tabShop">Einkauf</button><button id="tabFood">Essen</button><button id="tabStock">Vorrat</button></footer>
+<footer id="bar"><button id="tabHome">Zuhause</button><button id="tabShop">Einkaufen</button><button id="tabFood">Essen</button></footer>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script>
 async function connect(){
@@ -626,7 +628,8 @@ function showStock(){
       const found=Object.entries(stock).find(([,x])=>x.place===where.value&&norm(x.name)===norm(n)),total=found&&sum(found[1].qty,qty.value.trim());
       putStock(total?found[0]:uid(),{name:n,qty:total||qty.value.trim(),place:where.value});name.value=qty.value="";
     };
-    form.append(name,qty,where,add);$("stock").replaceChildren(form,search,chips,list);
+    form.append(name,qty,where,add);const more=el("details"),sum_=el("summary",L("＋ Zum Vorrat hinzufügen","＋ Add to stock"));more.className="card";more.append(sum_,form);
+    $("stock").replaceChildren(search,chips,more,list);
     stockUI={lang,chips,list,where};
   }
   const{chips,list,where}=stockUI,all=Object.entries(stock);
@@ -649,6 +652,14 @@ function showStock(){
   const pick=el("select");cfg.stores.forEach(x=>pick.add(new Option(L("🛒 setzt auf: ","🛒 adds to: ")+x,x)));pick.value=store;pick.onchange=()=>{store=pick.value;render()};
   list.replaceChildren(...(out.length?[...out,pick]:[el("p",L("Noch nichts erfasst.","Nothing here yet."))]));
 }
+let quick=null;
+function quickAdd(){
+  if(quick&&quick.dataset.lang===lang)return quick;
+  const i=el("input"),st=el("select"),b=el("button","＋");quick=el("div");quick.className="stockform quick";quick.dataset.lang=lang;
+  i.placeholder=lang==="de"?"Schnell auf die Liste":"Quick add to list";cfg.stores.forEach(x=>st.add(new Option(x,x)));b.className="main";
+  b.onclick=()=>{const v=i.value.trim();if(!v||!db)return;store=st.value;addItem(v,"",guess(v));i.value="";render()};
+  i.onkeydown=e=>{if(e.key==="Enter")b.onclick()};quick.append(i,st,b);return quick;
+}
 function showHome(){
   const L=(d,e)=>lang==="de"?d:e,today=iso(day(0)),mon=-(day(0).getDay()+6)%7;
   const head=el("section");head.className="today-card";
@@ -659,17 +670,18 @@ function showHome(){
     b.onclick=()=>{week=0;openDays.add(k);view("food")};return b;
   });
   const tiles=(list)=>{const w=el("div");w.className="tiles";list.forEach(([title,num,go])=>{const b=el("button");b.append(el("b",String(num)),el("span",title));b.onclick=go;w.append(b)});return w};
-  $("home").replaceChildren(head,el("h2",L("Diese Woche","This week")),...days,
+  $("home").replaceChildren(head,quickAdd(),el("h2",L("Diese Woche","This week")),...days,
     el("h2",L("Einkaufen","Shopping")),tiles(cfg.stores.map(x=>[x,Object.values(items).filter(i=>i.store===x&&!i.done).length,()=>{store=x;view("shop");render()}])),
-    el("h2",L("Vorrat","Stock")),tiles(PLACES.map(p=>[pname(p),Object.values(stock).filter(x=>x.place===p[0]).length,()=>{place=p[0];stockUI=null;view("stock")}])));
+    el("h2",L("Vorräte zu Hause","At home")),tiles(PLACES.map(p=>[pname(p),Object.values(stock).filter(x=>x.place===p[0]).length,()=>{place=p[0];stockUI=null;view("stock")}])));
 }
 function refresh(){if(tab==="home")showHome();else if(tab==="stock")showStock()}
 function view(name){
   tab=name;document.body.classList.toggle("food",name!=="shop");
-  for(const[v,box,btn]of[["home","home","tabHome"],["shop",null,"tabShop"],["food","meals","tabFood"],["stock","stock","tabStock"]]){if(box)$(box).hidden=v!==name;$(btn).setAttribute("aria-pressed",v===name)}
+  for(const[v,box,btn]of[["home","home","tabHome"],["shop",null,"tabShop"],["food","meals","tabFood"],["stock","stock",null]]){if(box)$(box).hidden=v!==name;if(btn)$(btn).setAttribute("aria-pressed",v===name||(v==="shop"&&name==="stock"))}
+  $("seg").hidden=name!=="shop"&&name!=="stock";$("segList").setAttribute("aria-pressed",name==="shop");$("segStock").setAttribute("aria-pressed",name==="stock");
   if(name==="food")showMeals(true);refresh();document.querySelector("main").scrollTop=0;
 }
-$("tabHome").onclick=()=>view("home");$("tabShop").onclick=()=>view("shop");$("tabFood").onclick=()=>view("food");$("tabStock").onclick=()=>view("stock");
+$("tabHome").onclick=()=>view("home");$("tabShop").onclick=()=>view("shop");$("tabFood").onclick=()=>view("food");$("segList").onclick=()=>view("shop");$("segStock").onclick=()=>view("stock");
 const baseRender=render;render=function(){baseRender();refresh()};
 view("home");
 render();
