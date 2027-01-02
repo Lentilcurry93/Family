@@ -129,6 +129,15 @@ html{height:100%}
 body{height:100%;display:flex;flex-direction:column;overflow:hidden}
 main{flex:1;min-height:0;width:100%;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;padding-bottom:24px!important}
 #bar{position:static;flex:none}
+.cfg :is(#home,#stock){display:none!important}
+#bar{gap:4px;padding-left:8px;padding-right:8px}#bar button{padding:8px 2px}
+.today-card{background:var(--acc);color:var(--on);border-radius:24px;padding:22px}.today-card h2{color:inherit;font-size:1.7rem;margin:8px 0;text-transform:none;letter-spacing:0}
+#home .dayrow{display:flex;gap:12px;width:100%;text-align:left;margin:6px 0;align-items:center;border:1px solid var(--line)}#home .dayrow.today{border:2px solid var(--acc)}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(6.5rem,1fr));gap:8px}.tiles button{display:flex;flex-direction:column;align-items:center;border:1px solid var(--line);padding:14px 6px}.tiles b{font-size:1.5rem;color:var(--acc)}.tiles span{font-size:.8rem}
+.stockform{display:flex;gap:6px;flex-wrap:wrap}.stockform>input:first-child{flex:1;min-width:8rem}.stockform>input{width:5rem}.stockform select{flex:1;width:auto}.stockform button{width:52px}
+#stock>input{width:100%;margin-top:10px}#stock li span{flex:1}#stock li .sq{width:5.5rem;min-height:38px;padding:4px 8px;border:1px solid var(--line)}#stock li button{padding:8px}
+#stock [aria-pressed=true],.stockform .main{background:var(--acc);color:var(--on)}
+.dayrow b{width:4.4rem;flex:none;white-space:nowrap}
 </style>
 <link rel="apple-touch-icon" href="icon.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -149,9 +158,9 @@ main{flex:1;min-height:0;width:100%;overflow-y:auto;-webkit-overflow-scrolling:t
 <div id="settings" hidden></div>
 <div id="list"></div>
 <button id="clear">Erledigte entfernen</button>
-<div id="meals" hidden></div>
+<div id="home" hidden></div><div id="meals" hidden></div><div id="stock" hidden></div>
 </main>
-<footer id="bar"><button id="tabShop" aria-pressed="true">Einkauf</button><button id="tabFood" aria-pressed="false">Essen</button></footer>
+<footer id="bar"><button id="tabHome">Start</button><button id="tabShop">Einkauf</button><button id="tabFood">Essen</button><button id="tabStock">Vorrat</button></footer>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script>
 async function connect(){
@@ -600,16 +609,74 @@ function showMeals(force){
       btn(c.meat?L("Fleisch/Fisch in Vorschlägen: ja","Meat in suggestions: yes"):L("Fleisch/Fisch in Vorschlägen: nein","Meat in suggestions: no"),()=>setConf(x=>x.meat=!x.meat)),
       btn(L("„Nein danke“ zurücksetzen","Reset “No thanks”"),()=>setConf(x=>x.hidden=[]))));
 }
-function view(food){
-  document.body.classList.toggle("food",food);$("meals").hidden=!food;
-  $("tabFood").setAttribute("aria-pressed",food);$("tabShop").setAttribute("aria-pressed",!food);
-  if(food)showMeals();
+let tab="home",stock={},place="",query="";
+const PLACES=[["fridge","Kühlschrank","Fridge"],["freezer","Gefrierschrank","Freezer"],["drawer","Schublade","Drawer"],["living","Schrank Wohnzimmer","Living room cupboard"],["kids","Schrank Kinderzimmer","Kids’ room cupboard"]];
+const pname=p=>p[lang==="de"?1:2];
+function putStock(id,v){if(v)stock[id]=v;else delete stock[id];const d=db.doc("stock/"+id);(v?d.set(v):d.delete()).catch(failed);refresh()}
+let stockUI=null;
+function showStock(){
+  const L=(d,e)=>lang==="de"?d:e;
+  if(!stockUI||stockUI.lang!==lang){
+    const search=el("input"),form=el("div"),name=el("input"),qty=el("input"),where=el("select"),add=el("button","＋"),chips=el("div"),list=el("div");
+    search.placeholder=L("Vorrat durchsuchen","Search stock");search.value=query;search.oninput=()=>{query=search.value;showStock()};
+    name.placeholder=L("Lebensmittel","Item");qty.placeholder=L("Menge","Qty");PLACES.forEach(p=>where.add(new Option(pname(p),p[0])));where.value=place||"fridge";
+    form.className="stockform";add.className="main";chips.className="acts";
+    add.onclick=()=>{
+      const n=name.value.trim();if(!n||!db)return;
+      const found=Object.entries(stock).find(([,x])=>x.place===where.value&&norm(x.name)===norm(n)),total=found&&sum(found[1].qty,qty.value.trim());
+      putStock(total?found[0]:uid(),{name:n,qty:total||qty.value.trim(),place:where.value});name.value=qty.value="";
+    };
+    form.append(name,qty,where,add);$("stock").replaceChildren(form,search,chips,list);
+    stockUI={lang,chips,list,where};
+  }
+  const{chips,list,where}=stockUI,all=Object.entries(stock);
+  chips.replaceChildren(...[["",L("Alle","All")],...PLACES.map(p=>[p[0],pname(p)])].map(([v,n])=>{const b=el("button",n);b.setAttribute("aria-pressed",v===place);b.onclick=()=>{place=v;if(v)where.value=v;showStock()};return b}));
+  const out=[];
+  for(const p of PLACES){
+    if(place&&p[0]!==place)continue;
+    const rows=all.filter(([,x])=>x.place===p[0]&&norm(x.name).includes(norm(query))).sort((a,b)=>a[1].name.localeCompare(b[1].name));
+    if(!rows.length)continue;
+    const ul=el("ul");
+    for(const[id,x]of rows){
+      const li=el("li"),q=el("input"),buy=el("button","🛒"),del=el("button","✕");
+      q.value=x.qty||"";q.className="sq";q.setAttribute("aria-label",L("Menge","Qty"));q.onchange=()=>putStock(id,{...x,qty:q.value.trim()});
+      buy.setAttribute("aria-label",L("Aufgebraucht, auf die Einkaufsliste","Used up, add to shopping list"));buy.onclick=()=>{addItem(x.name,"",guess(x.name));putStock(id,null)};
+      del.setAttribute("aria-label",L("Löschen","Delete"));del.onclick=()=>putStock(id,null);
+      li.append(el("span",x.name),q,buy,del);ul.append(li);
+    }
+    out.push(el("h2",pname(p)),ul);
+  }
+  const pick=el("select");cfg.stores.forEach(x=>pick.add(new Option(L("🛒 setzt auf: ","🛒 adds to: ")+x,x)));pick.value=store;pick.onchange=()=>{store=pick.value;render()};
+  list.replaceChildren(...(out.length?[...out,pick]:[el("p",L("Noch nichts erfasst.","Nothing here yet."))]));
 }
-$("tabShop").onclick=()=>view(false);$("tabFood").onclick=()=>view(true);
+function showHome(){
+  const L=(d,e)=>lang==="de"?d:e,today=iso(day(0)),mon=-(day(0).getDay()+6)%7;
+  const head=el("section");head.className="today-card";
+  head.append(el("small",fmt(day(0),{weekday:"long",day:"numeric",month:"long"})),el("h2",(meals[today]||{}).dish||L("Noch kein Essen geplant","No meal planned")),el("small",L("Heute auf dem Tisch","On the table today")));
+  const days=[0,1,2,3,4,5,6].map(n=>{
+    const d=day(mon+n),k=iso(d),m=meals[k]||{},b=el("button");b.className="dayrow"+(k===today?" today":"");
+    b.append(el("b",fmt(d,{weekday:"short",day:"numeric"})),el("span",m.dish||L("offen","open")));
+    b.onclick=()=>{week=0;openDays.add(k);view("food")};return b;
+  });
+  const tiles=(list)=>{const w=el("div");w.className="tiles";list.forEach(([title,num,go])=>{const b=el("button");b.append(el("b",String(num)),el("span",title));b.onclick=go;w.append(b)});return w};
+  $("home").replaceChildren(head,el("h2",L("Diese Woche","This week")),...days,
+    el("h2",L("Einkaufen","Shopping")),tiles(cfg.stores.map(x=>[x,Object.values(items).filter(i=>i.store===x&&!i.done).length,()=>{store=x;view("shop");render()}])),
+    el("h2",L("Vorrat","Stock")),tiles(PLACES.map(p=>[pname(p),Object.values(stock).filter(x=>x.place===p[0]).length,()=>{place=p[0];stockUI=null;view("stock")}])));
+}
+function refresh(){if(tab==="home")showHome();else if(tab==="stock")showStock()}
+function view(name){
+  tab=name;document.body.classList.toggle("food",name!=="shop");
+  for(const[v,box,btn]of[["home","home","tabHome"],["shop",null,"tabShop"],["food","meals","tabFood"],["stock","stock","tabStock"]]){if(box)$(box).hidden=v!==name;$(btn).setAttribute("aria-pressed",v===name)}
+  if(name==="food")showMeals(true);refresh();document.querySelector("main").scrollTop=0;
+}
+$("tabHome").onclick=()=>view("home");$("tabShop").onclick=()=>view("shop");$("tabFood").onclick=()=>view("food");$("tabStock").onclick=()=>view("stock");
+const baseRender=render;render=function(){baseRender();refresh()};
+view("home");
 render();
 (async()=>{
   db=await connect();
-  db.collection("meals").onSnapshot(x=>{meals={};x.docs.forEach(d=>meals[d.id]=d.data());mealsReady=true;showMeals()},failed);
+  db.collection("meals").onSnapshot(x=>{meals={};x.docs.forEach(d=>meals[d.id]=d.data());mealsReady=true;showMeals();refresh()},failed);
+  db.collection("stock").onSnapshot(x=>{stock={};x.docs.forEach(d=>stock[d.id]=d.data());refresh()},failed);
   if(db){
     db.collection("items").onSnapshot(s=>{items={};s.docs.forEach(d=>items[d.id]=d.data());if(state!=="fail")state="sync";render()},failed);
     db.collection("learned").onSnapshot(s=>s.docs.forEach(d=>{const v=d.data();learned[v.key]=v.cat}),()=>{});
