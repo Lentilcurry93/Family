@@ -140,6 +140,25 @@ main{flex:1;min-height:0;width:100%;overflow-y:auto;-webkit-overflow-scrolling:t
 .dayrow b{width:4.4rem;flex:none;white-space:nowrap}
 #seg{display:flex;gap:4px;background:var(--line);padding:4px;border-radius:99px;margin:8px 0}#seg button{flex:1;border:0;background:transparent;border-radius:99px;min-height:40px}#seg [aria-pressed=true]{background:var(--card);color:var(--acc);font-weight:600}
 #seg[hidden]{display:none}.cfg #seg{display:none!important}.quick{margin-top:12px}.quick select{flex:none;width:6rem!important}
+/* iPhone und iPad, hoch und quer */
+main{padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+.col{min-width:0}
+@media (min-width:700px){
+ main{max-width:76rem}
+ #list,#stock>div:last-child{display:grid;grid-template-columns:repeat(auto-fill,minmax(18rem,1fr));gap:0 16px;align-items:start}
+ #list>:not(.group),#stock>div:last-child>:not(.group){grid-column:1/-1}
+ #home,#meals{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 24px;align-items:start}
+ #home[hidden],#meals[hidden]{display:none}
+}
+@media (orientation:landscape) and (min-width:600px){
+ body{flex-direction:row}
+ #bar{order:-1;flex-direction:column;justify-content:center;width:calc(7rem + env(safe-area-inset-left,0px));border-top:0;border-right:1px solid var(--line);padding:8px 8px 8px calc(8px + env(safe-area-inset-left,0px))}
+ #bar button{flex:none;min-height:56px;font-size:.9rem}
+ main{min-width:0;padding-left:20px}
+ #home,#meals{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 20px;align-items:start}
+ #home[hidden],#meals[hidden]{display:none}
+}
+@media (max-height:500px){main{padding-top:8px}h1,.cfg #title{font-size:1.5rem}.today-card{padding:14px}.today-card h2{font-size:1.3rem}#bar button{min-height:44px}}
 </style>
 <link rel="apple-touch-icon" href="icon.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -316,7 +335,7 @@ function render(){
       }
       ul.append(li);
     }
-    out.push(el("h2",cname(c)),ul);
+    const sec=el("section");sec.className="group";sec.append(el("h2",cname(c)),ul);out.push(sec);
   }
   const done=mine.filter(([,i])=>i.done).length;
   if(!out.length)out.push(el("p",done?(lang==="de"?"Alles erledigt.":"All done."):t("empty")));
@@ -610,6 +629,7 @@ function showMeals(force){
       field(c.without,L("Ohne, z. B. Pilze, Fisch","Exclude, e.g. mushrooms"),(x,v)=>x.without=v),
       btn(c.meat?L("Fleisch/Fisch in Vorschlägen: ja","Meat in suggestions: yes"):L("Fleisch/Fisch in Vorschlägen: nein","Meat in suggestions: no"),()=>setConf(x=>x.meat=!x.meat)),
       btn(L("„Nein danke“ zurücksetzen","Reset “No thanks”"),()=>setConf(x=>x.hidden=[]))));
+  split("meals",1);
 }
 let tab="home",stock={},place="",query="";
 const PLACES=[["fridge","Kühlschrank","Fridge"],["freezer","Gefrierschrank","Freezer"],["drawer","Schublade","Drawer"],["living","Schrank Wohnzimmer","Living room cupboard"],["kids","Schrank Kinderzimmer","Kids’ room cupboard"]];
@@ -647,7 +667,7 @@ function showStock(){
       del.setAttribute("aria-label",L("Löschen","Delete"));del.onclick=()=>putStock(id,null);
       li.append(el("span",x.name),q,buy,del);ul.append(li);
     }
-    out.push(el("h2",pname(p)),ul);
+    const sec=el("section");sec.className="group";sec.append(el("h2",pname(p)),ul);out.push(sec);
   }
   const pick=el("select");cfg.stores.forEach(x=>pick.add(new Option(L("🛒 setzt auf: ","🛒 adds to: ")+x,x)));pick.value=store;pick.onchange=()=>{store=pick.value;render()};
   list.replaceChildren(...(out.length?[...out,pick]:[el("p",L("Noch nichts erfasst.","Nothing here yet."))]));
@@ -673,7 +693,9 @@ function showHome(){
   $("home").replaceChildren(head,quickAdd(),el("h2",L("Diese Woche","This week")),...days,
     el("h2",L("Einkaufen","Shopping")),tiles(cfg.stores.map(x=>[x,Object.values(items).filter(i=>i.store===x&&!i.done).length,()=>{store=x;view("shop");render()}])),
     el("h2",L("Vorräte zu Hause","At home")),tiles(PLACES.map(p=>[pname(p),Object.values(stock).filter(x=>x.place===p[0]).length,()=>{place=p[0];stockUI=null;view("stock")}])));
+  split("home",10);
 }
+function split(id,at){const k=[...$(id).children],a=el("div"),b=el("div");a.className=b.className="col";a.append(...k.slice(0,at));b.append(...k.slice(at));$(id).replaceChildren(a,b)}
 function refresh(){if(tab==="home")showHome();else if(tab==="stock")showStock()}
 function view(name){
   tab=name;document.body.classList.toggle("food",name!=="shop");
